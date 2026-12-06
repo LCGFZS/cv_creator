@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Éditeur de CV et lettre de motivation</title>
+<meta name="description" content="Crée un CV et une lettre de motivation modifiables, avec un PDF en vrai texte lisible par les logiciels de tri de CV.">
+<style>
+  :root {
+    --ink: #1c2530;
+    --muted: #5b6672;
+    --rule: #cfd6dc;
+    --accent: #14606b;
+    --accent-dark: #0f4a53;
+    --paper: #fff;
+    --desk: #e9edf0;
+    --ok: #1d6b3a;
+    --warn: #8a4b00;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--desk);
+    color: var(--ink);
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    padding: 20px 12px;
+  }
+  .app {
+    display: grid;
+    grid-template-columns: minmax(0, 794px) 330px;
+    gap: 20px;
+    justify-content: center;
+    align-items: start;
+  }
+  @media (max-width: 1200px) { .app { grid-template-columns: minmax(0, 794px); } }
+  .wrap { overflow-x: auto; }
+  .col { min-width: 0; }
+  [hidden] { display: none !important; }
+  .tabs { display: flex; gap: 6px; width: 794px; max-width: 100%; margin: 0 0 -1px; }
+  .tab {
+    font: inherit; font-size: 13px; font-weight: 600; padding: 8px 18px;
+    border: 1px solid var(--rule); border-bottom: 0; border-radius: 6px 6px 0 0;
+    background: #dbe2e6; color: var(--muted); cursor: pointer;
+  }
+  .tab[aria-selected="true"] { background: #fff; color: var(--accent); }
+  .tab:focus-visible { outline: 3px solid #7cc4cc; outline-offset: 2px; }
+
+  /* ---------- Lettre de motivation ---------- */
+  #letter {
+    position: relative; width: 794px; min-height: 1123px; background: var(--paper);
+    padding: 56px 64px 48px; box-shadow: 0 2px 14px rgba(0,0,0,.12);
+    font-size: 13.5px; line-height: 1.6;
+  }
+  #letter p { margin: 0; }
+  .l-sender { margin-bottom: 20px; line-height: 1.45; }
+  .l-sender div { color: var(--muted); }
+  .l-date { text-align: right; margin-bottom: 14px !important; }
+  .l-recipient { margin: 0 0 18px 50%; }
+  .lrow { display: flex; gap: 6px; align-items: flex-start; }
+  .lrow .ed { flex: 1; }
+  .lrow:hover .rm, .lrow:focus-within .rm { opacity: 1; }
+  .l-subject { margin-bottom: 16px !important; }
+  #letter .para { margin-bottom: 12px; }
+  .l-closing { margin-top: 6px !important; }
+  #letter .l-sal { margin-bottom: 12px !important; }
+  .l-sign { margin-top: 38px !important; font-weight: 700; }
+
+  /* ---------- Feuille A4 ---------- */
+  #cv {
+    position: relative;
+    width: 794px;
+    min-height: 1123px;
+    background: var(--paper);
+    padding: 48px 52px 40px;
+    box-shadow: 0 2px 14px rgba(0,0,0,.12);
+  }
+  header.top { border-bottom: 3px solid var(--accent); padding-bottom: 14px; }
+  h1 { margin: 0; font-size: 34px; line-height: 1.15; }
+  .headline { margin: 4px 0 8px; font-size: 15px; font-weight: 600; color: var(--accent); }
+  .contacts { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--muted); align-items: center; }
+  .contact { display: inline-flex; align-items: center; gap: 4px; }
+
+  .blk { margin-top: 20px; position: relative; }
+  h2 {
+    display: flex; align-items: center; gap: 8px;
+    margin: 0 0 8px; padding-bottom: 4px;
+    border-bottom: 1px solid var(--rule);
+    font-size: 15px; color: var(--accent);
+  }
+  h2 .ed { flex: 1; }
+
+  .job { position: relative; margin-bottom: 12px; }
+  .job-head { display: flex; gap: 16px; align-items: baseline; }
+  .job-head .jt { flex: 1; font-weight: 700; font-size: 13.5px; }
+  .job-head .jd { color: var(--muted); font-size: 12px; text-align: right; min-width: 6em; }
+  .job-place { color: var(--muted); margin-bottom: 3px; }
+
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 2px; }
+  li::before { content: "•"; color: var(--accent); }
+  li .ed { flex: 1; }
+
+  /* ---------- Champs éditables ---------- */
+  .ed { outline: none; border-radius: 3px; display: inline-block; min-width: 3ch; }
+  .ed.blockf { display: block; }
+  .ed:hover { background: #eef6f7; }
+  .ed:focus { background: #e3f1f3; box-shadow: 0 0 0 2px #7cc4cc; }
+  .ed:empty::before { content: attr(data-ph); color: #7d8993; }
+
+  /* ---------- Boutons de blocs ---------- */
+  .tools { display: inline-flex; gap: 2px; opacity: 0; transition: opacity .15s; }
+  .blk:hover > h2 .tools, h2:focus-within .tools,
+  .job:hover > .tools, .job:focus-within > .tools { opacity: 1; }
+  .job > .tools { position: absolute; left: -34px; top: 0; flex-direction: column; }
+  @media (hover: none) { .tools { opacity: 1; } }
+  .tb {
+    font: inherit; font-size: 12px; line-height: 1;
+    width: 24px; height: 24px; padding: 0;
+    border: 1px solid var(--rule); border-radius: 4px;
+    background: #fff; color: var(--ink); cursor: pointer;
+  }
+  .tb:hover { background: #eef6f7; }
+  .tb:focus-visible, .addbtn:focus-visible, .btn:focus-visible { outline: 3px solid #7cc4cc; outline-offset: 2px; }
+  .rm { opacity: .35; }
+  li:hover .rm, li:focus-within .rm, .contact:hover .rm, .contact:focus-within .rm { opacity: 1; }
+  .addbtn {
+    font: inherit; font-size: 12px; color: var(--accent);
+    background: none; border: 1px dashed #9cc5ca; border-radius: 4px;
+    padding: 2px 10px; margin: 4px 0 0; cursor: pointer;
+  }
+  .addbtn:hover { background: #eef6f7; }
+  .addsec { margin-top: 26px; padding-top: 14px; border-top: 1px dashed var(--rule); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .addsec select { font: inherit; padding: 3px 6px; }
+
+  /* ---------- Panneau latéral ---------- */
+  aside {
+    background: #fff; border-radius: 6px; padding: 16px;
+    box-shadow: 0 2px 14px rgba(0,0,0,.08);
+    position: sticky; top: 12px;
+    max-height: calc(100vh - 24px); overflow-y: auto;
+  }
+  aside h3 { margin: 18px 0 6px; font-size: 13.5px; color: var(--accent); }
+  aside h3:first-child { margin-top: 0; }
+  aside p { margin: 0 0 6px; color: var(--muted); font-size: 12px; }
+  .btn {
+    font: inherit; font-size: 13px; font-weight: 600;
+    border: 1px solid var(--accent); color: var(--accent); background: #fff;
+    border-radius: 6px; padding: 8px 12px; cursor: pointer; margin: 0 4px 6px 0;
+  }
+  .btn:hover { background: #eef6f7; }
+  .btn.primary { background: var(--accent); color: #fff; width: 100%; padding: 11px; font-size: 14px; margin-right: 0; }
+  .btn.primary:hover { background: var(--accent-dark); }
+  .btn:disabled { opacity: .6; cursor: wait; }
+  #status { min-height: 1.3em; color: var(--muted); font-size: 12px; }
+  #checks { list-style: none; padding: 0; margin: 0; }
+  #checks li { display: block; font-size: 12px; margin-bottom: 4px; }
+  #checks li::before { content: none; }
+  .c-ok { color: var(--ok); }
+  .c-warn { color: var(--warn); }
+  textarea { width: 100%; min-height: 110px; font: inherit; font-size: 12px; padding: 6px; border: 1px solid var(--rule); border-radius: 4px; resize: vertical; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+  .chip { font-size: 11.5px; padding: 1px 7px; border-radius: 10px; border: 1px solid; }
+  .chip.f { color: var(--ok); border-color: #9bd0ae; background: #f0faf3; }
+  .chip.m { color: var(--warn); border-color: #e3bd8c; background: #fff7ec; }
+
+  /* ---------- Impression (enregistrer en PDF depuis le navigateur) ---------- */
+  @media print {
+    @page { size: A4; margin: 0; }
+    body { background: #fff; padding: 0; }
+    .app { display: block; }
+    aside, .tools, .addbtn, .addsec, .rm, .tabs { display: none !important; }
+    .wrap { overflow: visible; }
+    #cv, #letter { box-shadow: none; width: 210mm; min-height: 0; padding: 16mm; margin: 0; }
+    .ed:hover, .ed:focus { background: none; box-shadow: none; }
+    .ed:empty::before { content: ""; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="col">
+    <div class="tabs" role="tablist" aria-label="Document à modifier">
+      <button class="tab" id="tab-cv" role="tab" aria-selected="true" aria-controls="cv" type="button">CV</button>
+      <button class="tab" id="tab-letter" role="tab" aria-selected="false" aria-controls="letter" type="button">Lettre de motivation</button>
+    </div>
+    <div class="wrap">
+      <main id="cv" role="tabpanel" aria-labelledby="tab-cv" aria-label="Aperçu éditable du CV"></main>
+      <section id="letter" role="tabpanel" aria-labelledby="tab-letter" aria-label="Aperçu éditable de la lettre de motivation" hidden></section>
+    </div>
+  </div>
+
+  <aside>
+    <h3>PDF</h3>
+    <button class="btn primary" id="btn-pdf" type="button">Créer le PDF du CV (compatible ATS)</button>
+    <button class="btn" id="btn-both" type="button">Créer les deux PDF (CV + lettre)</button>
+    <button class="btn" id="btn-print" type="button">Imprimer / PDF du navigateur</button>
+    <div id="status" role="status" aria-live="polite"></div>
+    <p>Le PDF est écrit en vrai texte (pas une capture d’écran), donc lisible par les logiciels de tri de CV. Les boutons d’édition n’y figurent jamais.</p>
+
+    <h3>Contrôles</h3>
+    <ul id="checks"></ul>
+
+    <h3>Comparer avec une offre</h3>
+    <p>Colle le texte d’une offre de stage. Ajoute seulement les mots que tu maîtrises vraiment.</p>
+    <textarea id="offer" aria-label="Texte de l’offre" placeholder="Colle ici l’offre de stage…"></textarea>
+    <div id="kw"></div>
+
+    <h3>Sauvegarde</h3>
+    <p>Les modifications sont gardées automatiquement dans ce navigateur. Rien n’est envoyé sur internet.</p>
+    <button class="btn" id="btn-export" type="button">Exporter (JSON)</button>
+    <button class="btn" id="btn-import" type="button">Importer</button>
+    <button class="btn" id="btn-reset" type="button">Réinitialiser</button>
+    <input type="file" id="file-import" accept="application/json,.json" hidden>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  /* ================= Données ================= */
+  var KEY = "editeur-cv-vierge-v1";
+  var DEFAULT = {
+    name: "",
+    headline: "",
+    contacts: ["", "", ""],
+    sections: [
+      { title: "Profil", type: "text", text: "" },
+      { title: "Expérience professionnelle", type: "entries", items: [ { title: "", place: "", date: "", bullets: [""] } ] },
+      { title: "Formation", type: "entries", items: [ { title: "", place: "", date: "", bullets: [] } ] },
+      { title: "Compétences", type: "list", items: [""] },
+      { title: "Langues", type: "list", items: [""] },
+      { title: "Centres d’intérêt", type: "list", items: [""] }
+    ]
+  };
+
+  var S, L;
+  var activeDoc = "cv";
+  var KEY_L = "editeur-cv-vierge-lettre-v1";
+  var DEFAULT_L = {
+    date: "",
+    recipient: ["", "", ""],
+    subject: "",
+    salutation: "",
+    paragraphs: ["", "", "", ""],
+    closing: "Cordialement,"
+  };
+  var pendingFocus = null;
+  var timer = null;
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function str(v) { return typeof v === "string" ? v : (v == null ? "" : String(v)); }
+
+  // Remet n’importe quelle donnée (stockage, import) dans une forme sûre
+  function normalize(d) {
+    if (!d || typeof d !== "object" || !Array.isArray(d.sections)) return null;
+    var out = { name: str(d.name), headline: str(d.headline),
+      contacts: (Array.isArray(d.contacts) ? d.contacts : []).map(str), sections: [] };
+    d.sections.forEach(function (s) {
+      if (!s || typeof s !== "object") return;
+      var type = ["text", "entries", "list"].indexOf(s.type) >= 0 ? s.type : "list";
+      var sec = { title: str(s.title), type: type };
+      if (type === "text") sec.text = str(s.text);
+      if (type === "list") sec.items = (Array.isArray(s.items) ? s.items : []).map(str);
+      if (type === "entries") sec.items = (Array.isArray(s.items) ? s.items : []).map(function (e) {
+        e = e && typeof e === "object" ? e : {};
+        return { title: str(e.title), place: str(e.place), date: str(e.date),
+                 bullets: (Array.isArray(e.bullets) ? e.bullets : []).map(str) };
+      });
+      out.sections.push(sec);
+    });
+    return out;
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) { var n = normalize(JSON.parse(raw)); if (n) return n; }
+    } catch (e) { /* stockage indisponible : on repart des valeurs par défaut */ }
+    return clone(DEFAULT);
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem(KEY_L, JSON.stringify(L)); } catch (e) {}
+  }
+  function normalizeLetter(d) {
+    if (!d || typeof d !== "object" || !Array.isArray(d.paragraphs)) return null;
+    return { date: str(d.date), recipient: (Array.isArray(d.recipient) ? d.recipient : []).map(str),
+      subject: str(d.subject), salutation: str(d.salutation), paragraphs: d.paragraphs.map(str), closing: str(d.closing) };
+  }
+  function loadLetter() {
+    try {
+      var raw = localStorage.getItem(KEY_L);
+      if (raw) { var n = normalizeLetter(JSON.parse(raw)); if (n) return n; }
+    } catch (e) {}
+    return clone(DEFAULT_L);
+  }
+
+  /* ================= Utilitaires DOM ================= */
+  function $(sel) { return document.querySelector(sel); }
+  function h(tag, props) {
+    var e = document.createElement(tag);
+    props = props || {};
+    Object.keys(props).forEach(function (k) {
+      var v = props[k];
+      if (v === false || v == null) return;
+      if (k === "class") e.className = v;
+      else if (k.indexOf("on") === 0) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? "" : v);
+    });
+    function add(c) {
+      if (c == null || c === false) return;
+      if (Array.isArray(c)) { c.forEach(add); return; }
+      e.append(c);
+    }
+    for (var i = 2; i < arguments.length; i++) add(arguments[i]);
+    return e;
+  }
+  function tb(label, aria, fn, cls) {
+    return h("button", { type: "button", class: "tb " + (cls || ""), "aria-label": aria, title: aria,
+      onclick: function (ev) { ev.preventDefault(); fn(); } }, label);
+  }
+  function caretEnd(el) {
+    var r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  function move(arr, i, d) {
+    var j = i + d;
+    if (j < 0 || j >= arr.length) return;
+    var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    rerender();
+  }
+
+  // Champ éditable en texte brut : Entrée = nouvelle ligne de liste ou fin de saisie
+  function ed(tag, cls, get, set, ph, opts) {
+    opts = opts || {};
+    var e = h(tag, { class: "ed " + cls, contenteditable: "true", spellcheck: "true",
+      role: "textbox", "aria-label": ph, "data-ph": ph, "data-key": opts.key });
+    e.textContent = get();
+    e.addEventListener("input", function () { set(e.textContent); changed(); });
+    e.addEventListener("paste", function (ev) {
+      ev.preventDefault();
+      var t = (ev.clipboardData || window.clipboardData).getData("text").replace(/\s*\n\s*/g, " ");
+      document.execCommand("insertText", false, t);
+    });
+    e.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        if (opts.onEnter) opts.onEnter(); else e.blur();
+      } else if (ev.key === "Backspace" && opts.onEmptyBackspace && e.textContent === "") {
+        ev.preventDefault(); opts.onEmptyBackspace();
+      }
+    });
+    return e;
+  }
+
+  /* ================= Rendu de la feuille ================= */
+  function renderHeader() {
+    var contacts = h("div", { class: "contacts" });
+    S.contacts.forEach(function (c, i) {
+      contacts.append(h("span", { class: "contact" },
+        ed("span", "", function () { return S.contacts[i]; }, function (v) { S.contacts[i] = v; },
+          "Téléphone, e-mail ou ville", { key: "c" + i }),
+        tb("✕", "Supprimer ce contact", function () { S.contacts.splice(i, 1); rerender(); }, "rm")));
+    });
+    contacts.append(h("button", { type: "button", class: "addbtn", onclick: function () {
+      S.contacts.push(""); rerender("c" + (S.contacts.length - 1)); } }, "+ Contact"));
+    return h("header", { class: "top" },
+      ed("h1", "blockf", function () { return S.name; }, function (v) { S.name = v; }, "Prénom Nom", { key: "name" }),
+      ed("p", "headline blockf", function () { return S.headline; }, function (v) { S.headline = v; },
+        "Titre du CV (ex. : Titulaire d’un BTS – Recherche d’alternance)", { key: "headline" }),
+      contacts);
+  }
+
+  function bulletList(arr, keyBase, onAfterAdd, addLabel, titleKeyForBack) {
+    var ul = h("ul");
+    arr.forEach(function (_, b) {
+      ul.append(h("li", {},
+        ed("span", "blockf", function () { return arr[b]; }, function (v) { arr[b] = v; }, "Écrire ici", {
+          key: keyBase + b,
+          onEnter: function () { arr.splice(b + 1, 0, ""); rerender(keyBase + (b + 1)); },
+          onEmptyBackspace: function () {
+            arr.splice(b, 1);
+            rerender(b > 0 ? keyBase + (b - 1) : titleKeyForBack);
+          } }),
+        tb("✕", "Supprimer cette ligne", function () { arr.splice(b, 1); rerender(); }, "rm")));
+    });
+    return [ul, h("button", { type: "button", class: "addbtn", onclick: function () {
+      arr.push(""); rerender(keyBase + (arr.length - 1)); } }, addLabel)];
+  }
+
+  function renderEntries(sec, i) {
+    var box = h("div");
+    sec.items.forEach(function (it, k) {
+      var kb = "s" + i + ".e" + k;
+      box.append(h("div", { class: "job" },
+        h("span", { class: "tools" },
+          tb("↑", "Monter ce bloc", function () { move(sec.items, k, -1); }),
+          tb("↓", "Descendre ce bloc", function () { move(sec.items, k, 1); }),
+          tb("✕", "Supprimer ce bloc", function () {
+            if (confirm("Supprimer ce bloc ?")) { sec.items.splice(k, 1); rerender(); } })),
+        h("div", { class: "job-head" },
+          ed("span", "jt", function () { return it.title; }, function (v) { it.title = v; }, "Intitulé (poste ou diplôme)", { key: kb + ".t" }),
+          ed("span", "jd", function () { return it.date; }, function (v) { it.date = v; }, "MM/AAAA – MM/AAAA", { key: kb + ".d" })),
+        ed("div", "job-place blockf", function () { return it.place; }, function (v) { it.place = v; }, "Entreprise ou établissement, ville", { key: kb + ".p" }),
+        bulletList(it.bullets, kb + ".b", null, "+ Ajouter une puce", kb + ".p")));
+    });
+    box.append(h("button", { type: "button", class: "addbtn", onclick: function () {
+      sec.items.push({ title: "", place: "", date: "", bullets: [""] });
+      rerender("s" + i + ".e" + (sec.items.length - 1) + ".t"); } }, "+ Ajouter un bloc"));
+    return box;
+  }
+
+  function renderSection(sec, i) {
+    var head = h("h2", {},
+      ed("span", "", function () { return sec.title; }, function (v) { sec.title = v; }, "Titre de la section", { key: "s" + i + ".t" }),
+      h("span", { class: "tools" },
+        tb("↑", "Monter la section", function () { move(S.sections, i, -1); }),
+        tb("↓", "Descendre la section", function () { move(S.sections, i, 1); }),
+        tb("✕", "Supprimer la section", function () {
+          if (confirm("Supprimer la section « " + (sec.title || "sans titre") + " » ?")) { S.sections.splice(i, 1); rerender(); } })));
+    var body;
+    if (sec.type === "text") {
+      body = ed("p", "blockf", function () { return sec.text; }, function (v) { sec.text = v; }, "Écrire le texte ici", { key: "s" + i + ".x" });
+    } else if (sec.type === "entries") {
+      body = renderEntries(sec, i);
+    } else {
+      body = h("div", {}, bulletList(sec.items, "s" + i + ".l", null, "+ Ajouter une ligne", "s" + i + ".t"));
+    }
+    return h("section", { class: "blk" }, head, body);
+  }
+
+  function renderAddSection() {
+    var sel = h("select", { id: "newtype", "aria-label": "Type de bloc" },
+      h("option", { value: "entries" }, "Blocs (expériences, formations, projets)"),
+      h("option", { value: "list" }, "Liste"),
+      h("option", { value: "text" }, "Texte libre"));
+    return h("div", { class: "addsec" }, sel,
+      h("button", { type: "button", class: "addbtn", onclick: function () {
+        var t = sel.value;
+        var sec = { title: "", type: t };
+        if (t === "text") sec.text = "";
+        else sec.items = t === "list" ? [""] : [{ title: "", place: "", date: "", bullets: [""] }];
+        S.sections.push(sec);
+        rerender("s" + (S.sections.length - 1) + ".t");
+      } }, "+ Ajouter une section"));
+  }
+
+  function renderCV() {
+    var root = $("#cv");
+    root.textContent = "";
+    root.append(renderHeader());
+    S.sections.forEach(function (s, i) { root.append(renderSection(s, i)); });
+    root.append(renderAddSection());
+  }
+
+  function changed() { save(); clearTimeout(timer); timer = setTimeout(refreshPanel, 400); }
+  function rerender(focusKey) { pendingFocus = focusKey || null; renderCV(); renderLetter(); applyFocus(); save(); refreshPanel(); }
+  function applyFocus() {
+    if (!pendingFocus) return;
+    var t = document.querySelector('[data-key="' + pendingFocus + '"]');
+    if (t && t.offsetParent !== null) { t.focus(); caretEnd(t); }
+    pendingFocus = null;
+  }
+
+  /* ================= Lettre de motivation : rendu ================= */
+  function lineList(arr, keyBase, addLabel) {
+    var box = h("div");
+    arr.forEach(function (_, b) {
+      box.append(h("div", { class: "lrow" },
+        ed("span", "blockf", function () { return arr[b]; }, function (v) { arr[b] = v; }, "Ligne du destinataire", {
+          key: keyBase + b,
+          onEnter: function () { arr.splice(b + 1, 0, ""); rerender(keyBase + (b + 1)); },
+          onEmptyBackspace: function () { arr.splice(b, 1); rerender(b > 0 ? keyBase + (b - 1) : null); } }),
+        tb("✕", "Supprimer cette ligne", function () { arr.splice(b, 1); rerender(); }, "rm")));
+    });
+    return [box, h("button", { type: "button", class: "addbtn", onclick: function () {
+      arr.push(""); rerender(keyBase + (arr.length - 1)); } }, addLabel)];
+  }
+
+  function renderLetter() {
+    var root = $("#letter");
+    root.textContent = "";
+    var paras = h("div");
+    L.paragraphs.forEach(function (_, i) {
+      paras.append(h("div", { class: "job para" },
+        h("span", { class: "tools" },
+          tb("↑", "Monter ce paragraphe", function () { move(L.paragraphs, i, -1); }),
+          tb("↓", "Descendre ce paragraphe", function () { move(L.paragraphs, i, 1); }),
+          tb("✕", "Supprimer ce paragraphe", function () {
+            if (confirm("Supprimer ce paragraphe ?")) { L.paragraphs.splice(i, 1); rerender(); } })),
+        ed("p", "blockf", function () { return L.paragraphs[i]; }, function (v) { L.paragraphs[i] = v; },
+          ["Présentez-vous et indiquez le poste ou le stage visé", "Vos compétences en lien avec l’offre", "Vos expériences", "Vos qualités et pourquoi cette structure", "Remerciements et disponibilité pour un entretien"][i] || "Écrire le paragraphe ici", {
+            key: "l.p" + i,
+            onEnter: function () { L.paragraphs.splice(i + 1, 0, ""); rerender("l.p" + (i + 1)); },
+            onEmptyBackspace: function () { L.paragraphs.splice(i, 1); rerender(i > 0 ? "l.p" + (i - 1) : null); } })));
+    });
+    root.append(
+      h("div", { class: "l-sender", title: "Ces coordonnées se modifient dans l’onglet CV" },
+        h("strong", {}, S.name || "(nom à saisir dans l’onglet CV)"),
+        S.contacts.filter(Boolean).map(function (c) { return h("div", {}, c); })),
+      ed("p", "blockf l-date", function () { return L.date; }, function (v) { L.date = v; }, "Ville, le jour mois année", { key: "l.date" }),
+      h("div", { class: "l-recipient" }, lineList(L.recipient, "l.r", "+ Ligne de destinataire")),
+      h("p", { class: "l-subject" }, h("strong", {}, "Objet : "),
+        ed("span", "", function () { return L.subject; }, function (v) { L.subject = v; }, "Objet de la lettre", { key: "l.subject" })),
+      ed("p", "blockf l-sal", function () { return L.salutation; }, function (v) { L.salutation = v; }, "Formule d’appel (ex. : Madame, Monsieur,)", { key: "l.sal" }),
+      paras,
+      h("button", { type: "button", class: "addbtn", onclick: function () {
+        L.paragraphs.push(""); rerender("l.p" + (L.paragraphs.length - 1)); } }, "+ Ajouter un paragraphe"),
+      ed("p", "blockf l-closing", function () { return L.closing; }, function (v) { L.closing = v; }, "Formule de politesse", { key: "l.close" }),
+      h("p", { class: "l-sign" }, S.name));
+  }
+
+  /* ================= PDF en vrai texte (lisible par les ATS) ================= */
+  function buildPDF(k) {
+    k = k || 1;
+    var jsPDF = window.jspdf.jsPDF;
+    var pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    var W = 210, H = 297, M = 16, CW = W - 2 * M, PT = 0.3528, y = M;
+    var INK = [28, 37, 48], MUTED = [91, 102, 114], ACC = [20, 96, 107];
+
+    // Les polices PDF standard ne couvrent que le Latin-1 : on simplifie la typographie
+    function c(s) {
+      return String(s || "")
+        .replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D\u00AB\u00BB]/g, '"')
+        .replace(/[\u2013\u2014]/g, "-").replace(/\u2026/g, "...").replace(/[\u00A0\u202F]/g, " ")
+        .replace(/[^\u0020-\u007E\u00A1-\u00FF\u0152\u0153\u20AC]/g, "").replace(/\s+/g, " ").trim();
+    }
+    function write(text, o) {
+      o = o || {};
+      var s = c(text); if (!s) return;
+      var size = (o.size || 10) * k, indent = o.indent || 0;
+      pdf.setFont("helvetica", o.bold ? "bold" : "normal");
+      pdf.setFontSize(size);
+      var col = o.color || INK; pdf.setTextColor(col[0], col[1], col[2]);
+      var lh = size * PT * 1.32;
+      var lines = pdf.splitTextToSize(s, CW - indent - (o.bullet ? 4 : 0));
+      lines.forEach(function (ln, i) {
+        if (y + lh > H - M) { pdf.addPage(); y = M; }
+        if (o.bullet && i === 0) pdf.text("-", M + indent, y + size * PT);
+        pdf.text(ln, M + indent + (o.bullet ? 4 : 0), y + size * PT);
+        y += lh;
+      });
+      y += o.after || 0;
+    }
+    function need(mm) { if (y + mm > H - M) { pdf.addPage(); y = M; } }
+
+    write(S.name, { size: 21, bold: true, after: 1 });
+    write(S.headline, { size: 11, bold: true, color: ACC, after: 1 });
+    write(S.contacts.map(c).filter(Boolean).join(" | "), { size: 9.5, color: MUTED, after: 1 });
+    pdf.setDrawColor(ACC[0], ACC[1], ACC[2]); pdf.setLineWidth(0.6); pdf.line(M, y, W - M, y); y += 3;
+
+    S.sections.forEach(function (sec) {
+      need(24); y += 2.5;
+      write(sec.title, { size: 12, bold: true, color: ACC });
+      pdf.setDrawColor(190, 198, 205); pdf.setLineWidth(0.25); pdf.line(M, y, W - M, y); y += 2.5;
+      if (sec.type === "text") {
+        write(sec.text, { after: 1 });
+      } else if (sec.type === "list") {
+        sec.items.forEach(function (t) { write(t, { bullet: true }); });
+      } else {
+        sec.items.forEach(function (it) {
+          need(16);
+          write(it.title, { bold: true });
+          write([it.place, it.date].map(c).filter(Boolean).join(" | "), { size: 9.5, color: MUTED, after: 0.5 });
+          it.bullets.forEach(function (b) { write(b, { bullet: true }); });
+          y += 2;
+        });
+      }
+    });
+
+    pdf.setProperties({ title: "CV - " + c(S.name), subject: "Curriculum vitae", author: c(S.name),
+      keywords: "CV, " + c(S.headline) });
+    if (pdf.setLanguage) { try { pdf.setLanguage("fr-FR"); } catch (e) {} }
+    return pdf;
+  }
+
+  function buildLetter(k) {
+    k = k || 1;
+    var jsPDF = window.jspdf.jsPDF;
+    var pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    var W = 210, H = 297, M = 22, CW = W - 2 * M, PT = 0.3528, y = M;
+    var INK = [28, 37, 48], MUTED = [91, 102, 114];
+    function c(s) {
+      return String(s || "")
+        .replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D\u00AB\u00BB]/g, '"')
+        .replace(/[\u2013\u2014]/g, "-").replace(/\u2026/g, "...").replace(/[\u00A0\u202F]/g, " ")
+        .replace(/[^\u0020-\u007E\u00A1-\u00FF\u0152\u0153\u20AC]/g, "").replace(/\s+/g, " ").trim();
+    }
+    function write(text, o) {
+      o = o || {};
+      var s = c(text); if (!s) return;
+      var size = (o.size || 11) * k, ind = o.indent || 0;
+      pdf.setFont("helvetica", o.bold ? "bold" : "normal");
+      pdf.setFontSize(size);
+      var col = o.color || INK; pdf.setTextColor(col[0], col[1], col[2]);
+      var lh = size * PT * 1.45;
+      pdf.splitTextToSize(s, CW - ind).forEach(function (ln) {
+        if (y + lh > H - M) { pdf.addPage(); y = M; }
+        if (o.right) pdf.text(ln, W - M, y + size * PT, { align: "right" });
+        else pdf.text(ln, M + ind, y + size * PT);
+        y += lh;
+      });
+      y += (o.after || 0) * k;
+    }
+    write(S.name, { bold: true, size: 12 });
+    S.contacts.filter(Boolean).forEach(function (ct) { write(ct, { size: 10, color: MUTED }); });
+    y += 6 * k;
+    write(L.date, { right: true, after: 6 });
+    L.recipient.forEach(function (r) { write(r, { indent: 100 }); });
+    y += 7 * k;
+    write("Objet : " + L.subject, { bold: true, after: 5 });
+    write(L.salutation, { after: 3.5 });
+    L.paragraphs.forEach(function (p) { write(p, { after: 3.5 }); });
+    write(L.closing, { after: 12 });
+    write(S.name, { bold: true });
+    pdf.setProperties({ title: "Lettre de motivation - " + c(S.name), subject: "Lettre de motivation", author: c(S.name) });
+    if (pdf.setLanguage) { try { pdf.setLanguage("fr-FR"); } catch (e) {} }
+    return pdf;
+  }
+  function buildLetterFit() {
+    var ks = [1, 0.96, 0.92, 0.88];
+    for (var i = 0; i < ks.length; i++) {
+      var p = buildLetter(ks[i]);
+      if (p.getNumberOfPages() === 1) return p;
+    }
+    return buildLetter(1);
+  }
+
+  // Si le CV dépasse une page, on réduit un peu le texte (jusqu’à 88 %). Au-delà, on garde la taille normale.
+  function buildFit() {
+    var ks = [1, 0.96, 0.92, 0.88];
+    for (var i = 0; i < ks.length; i++) {
+      var p = buildPDF(ks[i]);
+      if (p.getNumberOfPages() === 1) return p;
+    }
+    return buildPDF(1);
+  }
+
+  function fileName(kind) {
+    kind = kind || activeDoc;
+    var n = (S.name || "CV").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    return (kind === "letter" ? "Lettre_motivation_" : "CV_") + (n || "candidat") + ".pdf";
+  }
+
+  /* ================= Panneau : contrôles et mots-clés ================= */
+  function norm(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[\u2019]/g, "'"); }
+  function allText() {
+    if (activeDoc === "letter") {
+      return [L.date].concat(L.recipient, [L.subject, L.salutation], L.paragraphs, [L.closing, S.name]).join(" \n ");
+    }
+    var t = [S.name, S.headline].concat(S.contacts);
+    S.sections.forEach(function (s) {
+      t.push(s.title);
+      if (s.type === "text") t.push(s.text);
+      else if (s.type === "list") t = t.concat(s.items);
+      else s.items.forEach(function (e) { t.push(e.title, e.place, e.date); t = t.concat(e.bullets); });
+    });
+    return t.join(" \n ");
+  }
+
+  var STANDARD = ["profil", "profil professionnel", "resume", "experience", "experiences", "experience professionnelle",
+    "experiences professionnelles", "formation", "formations", "competences", "competences techniques", "langues",
+    "centres d'interet", "loisirs", "certifications", "projets", "stages", "atouts"];
+
+  function pageCount() {
+    if (!window.jspdf) return null;
+    try { return (activeDoc === "letter" ? buildLetterFit() : buildFit()).getNumberOfPages(); } catch (e) { return null; }
+  }
+
+  function renderLetterChecks(list) {
+    function add(ok, text) { list.append(h("li", { class: ok ? "c-ok" : "c-warn" }, (ok ? "OK : " : "À vérifier : ") + text)); }
+    var rec = L.recipient.filter(function (x) { return x.trim(); });
+    add(rec.length > 0 && L.subject.trim() !== "" && L.salutation.trim() !== "", "destinataire, objet et formule d’appel renseignés");
+    var words = L.paragraphs.join(" ").split(/\s+/).filter(Boolean).length;
+    add(words >= 120 && words <= 330, words + " mots dans le corps (entre 150 et 300 est idéal)");
+    add(/cordialement|salutations|respectueu/i.test(L.closing), "formule de politesse présente");
+    var p = pageCount();
+    if (p !== null) add(p === 1, p === 1 ? "tient sur 1 page" : "le PDF fait " + p + " pages (1 page est la règle pour une lettre)");
+    else add(false, "longueur non calculée (bibliothèque PDF non chargée : vérifie ta connexion)");
+  }
+
+  function renderChecks() {
+    var list = $("#checks"); list.textContent = "";
+    if (activeDoc === "letter") { renderLetterChecks(list); return; }
+    function add(ok, text) { list.append(h("li", { class: ok ? "c-ok" : "c-warn" }, (ok ? "OK : " : "À vérifier : ") + text)); }
+
+    var hasMail = S.contacts.some(function (c) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.trim()); });
+    var hasTel = S.contacts.some(function (c) { return (c.match(/\d/g) || []).length >= 10; });
+    add(!!S.name.trim() && hasMail && hasTel, "nom, e-mail et téléphone en texte simple");
+
+    var badTitles = S.sections.filter(function (s) { return STANDARD.indexOf(norm(s.title).trim()) < 0; });
+    add(badTitles.length === 0, badTitles.length
+      ? "intitulé non standard : « " + badTitles.map(function (s) { return s.title || "sans titre"; }).join(" », « ") + " » (les logiciels reconnaissent Expérience, Formation, Compétences, Langues)"
+      : "intitulés de sections standards");
+
+    var noDate = [];
+    S.sections.forEach(function (s) { if (s.type === "entries") s.items.forEach(function (e) {
+      if (e.title.trim() && !/\d{2}\/\d{4}/.test(e.date)) noDate.push(e.title); }); });
+    add(noDate.length === 0, noDate.length
+      ? "date absente ou hors format MM/AAAA pour : « " + noDate.join(" », « ") + " »"
+      : "dates au format MM/AAAA");
+
+    var emptyLines = norm(allText()).split("\n").length; // simple garde-fou de lecture
+    var p = pageCount();
+    if (p !== null) add(p === 1, p === 1 ? "tient sur 1 page" : "le PDF fait " + p + " pages (1 page est idéal pour un premier stage)");
+    else add(false, "longueur non calculée (bibliothèque PDF non chargée : vérifie ta connexion)");
+  }
+
+  var STOP = new Set(("les des une aux avec pour dans sur par est sont que qui quoi dont vous nous votre vos notre nos leur leurs " +
+    "elle elles ils ont etre avoir fait faire plus moins tres tout tous toute toutes cette cet ces mais donc car aussi ainsi comme " +
+    "entre vers chez sans sous afin lors alors pouvez serez sera ses son mon ton mes tes the and for with you our your will are " +
+    "this that from have poste stage stagiaire offre mission missions entreprise sein equipe recherche rejoindre profil " +
+    "candidat candidature").split(" "));
+
+  function renderKeywords() {
+    var box = $("#kw"); box.textContent = "";
+    var offer = $("#offer").value;
+    if (!offer.trim()) return;
+    var counts = {};
+    norm(offer).split(/[^a-z0-9+#]+/).forEach(function (w) {
+      if (w.length < 3 || STOP.has(w) || /^\d+$/.test(w)) return;
+      counts[w] = (counts[w] || 0) + 1;
+    });
+    var words = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a] || b.length - a.length; }).slice(0, 25);
+    var cv = norm(allText());
+    var found = [], missing = [];
+    words.forEach(function (w) {
+      var stem = w.length > 4 && w.charAt(w.length - 1) === "s" ? w.slice(0, -1) : w;
+      (cv.indexOf(w) >= 0 || cv.indexOf(stem) >= 0 ? found : missing).push(w);
+    });
+    box.append(h("p", {}, found.length + " mot(s)-clé(s) de l’offre sur " + words.length + " apparaissent déjà dans ce document."));
+    function chips(arr, cls, label) {
+      if (!arr.length) return null;
+      return h("div", {}, h("p", {}, label), h("div", { class: "chips" }, arr.map(function (w) {
+        return h("span", { class: "chip " + cls }, (cls === "f" ? "présent : " : "absent : ") + w); })));
+    }
+    box.append(h("div", {}, chips(found, "f", "Déjà dans le document"), chips(missing, "m", "Absents du document")));
+  }
+
+  function refreshPanel() { renderChecks(); renderKeywords(); }
+
+  /* ================= Actions du panneau ================= */
+  var statusEl = $("#status");
+  $("#btn-pdf").addEventListener("click", function () {
+    var btn = this;
+    if (!window.jspdf) { statusEl.textContent = "La bibliothèque PDF n’a pas pu se charger. Vérifie ta connexion internet."; return; }
+    btn.disabled = true; statusEl.textContent = "Création du PDF…";
+    try {
+      var pdf = activeDoc === "letter" ? buildLetterFit() : buildFit();
+      pdf.save(fileName());
+      statusEl.textContent = "PDF créé (" + pdf.getNumberOfPages() + " page" + (pdf.getNumberOfPages() > 1 ? "s" : "") + ") : " + fileName();
+    } catch (e) {
+      console.error(e); statusEl.textContent = "Erreur pendant la création du PDF.";
+    } finally { btn.disabled = false; }
+  });
+  $("#btn-print").addEventListener("click", function () { window.print(); });
+  $("#btn-both").addEventListener("click", function () {
+    if (!window.jspdf) { statusEl.textContent = "La bibliothèque PDF n’a pas pu se charger. Vérifie ta connexion internet."; return; }
+    try {
+      buildFit().save(fileName("cv"));
+      setTimeout(function () {
+        try { buildLetterFit().save(fileName("letter")); statusEl.textContent = "Deux PDF créés : le CV et la lettre."; }
+        catch (e) { console.error(e); statusEl.textContent = "Erreur pendant la création de la lettre."; }
+      }, 600);
+    } catch (e) { console.error(e); statusEl.textContent = "Erreur pendant la création du PDF."; }
+  });
+
+  $("#btn-export").addEventListener("click", function () {
+    var blob = new Blob([JSON.stringify({ cv: S, letter: L }, null, 2)], { type: "application/json" });
+    var a = h("a", { href: URL.createObjectURL(blob), download: "cv-et-lettre-sauvegarde.json" });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+  $("#btn-import").addEventListener("click", function () { $("#file-import").click(); });
+  $("#file-import").addEventListener("change", function () {
+    var f = this.files[0]; if (!f) return;
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var raw = JSON.parse(r.result);
+        var n = normalize(raw && raw.cv ? raw.cv : raw);
+        if (!n) throw new Error("format");
+        S = n;
+        var nl = raw && raw.letter ? normalizeLetter(raw.letter) : null;
+        if (nl) L = nl;
+        rerender(); statusEl.textContent = "Sauvegarde importée.";
+      } catch (e) { statusEl.textContent = "Fichier non reconnu."; }
+    };
+    r.readAsText(f); this.value = "";
+  });
+  $("#btn-reset").addEventListener("click", function () {
+    var isL = activeDoc === "letter";
+    if (confirm(isL ? "Revenir à la lettre d’origine ? Les modifications seront perdues." : "Revenir au CV d’origine ? Les modifications seront perdues.")) {
+      if (isL) L = clone(DEFAULT_L); else S = clone(DEFAULT);
+      rerender();
+    }
+  });
+  $("#offer").addEventListener("input", renderKeywords);
+
+  /* ================= Démarrage ================= */
+  function showDoc(which) {
+    activeDoc = which;
+    var isL = which === "letter";
+    $("#cv").hidden = isL; $("#letter").hidden = !isL;
+    $("#tab-cv").setAttribute("aria-selected", String(!isL));
+    $("#tab-letter").setAttribute("aria-selected", String(isL));
+    $("#btn-pdf").textContent = isL ? "Créer le PDF de la lettre" : "Créer le PDF du CV (compatible ATS)";
+    $("#offer").setAttribute("placeholder", isL ? "Colle ici l’offre de stage pour comparer avec la lettre…" : "Colle ici l’offre de stage…");
+    if (isL) renderLetter(); // reprend les coordonnées à jour du CV
+    refreshPanel();
+  }
+  $("#tab-cv").addEventListener("click", function () { showDoc("cv"); });
+  $("#tab-letter").addEventListener("click", function () { showDoc("letter"); });
+
+  S = load();
+  L = loadLetter();
+  renderCV();
+  renderLetter();
+  refreshPanel();
+  window.addEventListener("load", refreshPanel); // recalcule une fois la bibliothèque PDF chargée
+})();
+</script>
+</body>
+</html>
